@@ -3,6 +3,10 @@ import type { ColumnDef, ParsedSheet } from './types';
 
 export const SPECIAL_ARTBOARD_ID = '__id';
 export const SPECIAL_ROW_INDEX = '__index';
+export const TOP_MARGIN_ROWS = 5;
+export const HEADER_ROW_INDEX = TOP_MARGIN_ROWS; // 0-based index 5 = Row 6
+export const DIRECTIVE_ROW_INDEX = TOP_MARGIN_ROWS + 1; // 0-based index 6 = Row 7
+export const DATA_START_ROW_INDEX = TOP_MARGIN_ROWS + 2; // 0-based index 7 = Row 8
 
 const VALID_IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const RESERVED_IDENTIFIERS = new Set([
@@ -66,6 +70,10 @@ export function parseWorkbook(
   fileName: string,
   requestedSheetName?: string,
 ): ParsedSheet {
+  if (!/\.xlsx$/i.test(fileName.trim())) {
+    throw new Error(`Unsupported file "${fileName}". Only .xlsx files are supported.`);
+  }
+
   const workbook = XLSX.read(buffer, {
     type: 'array',
     raw: false,
@@ -88,18 +96,31 @@ export function parseWorkbook(
     throw new Error(`Sheet "${sheetName}" could not be loaded.`);
   }
 
+  const ref = sheet['!ref'];
+  if (!ref) {
+    throw new Error(`Sheet "${sheetName}" is empty.`);
+  }
+  const decodedRange = XLSX.utils.decode_range(ref);
+  const fullRange = {
+    s: { r: 0, c: 0 },
+    e: decodedRange.e,
+  };
+
   const rawRows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
     header: 1,
     defval: '',
     blankrows: true,
+    range: fullRange,
   });
 
-  if (rawRows.length === 0) {
-    throw new Error(`Sheet "${sheetName}" is empty.`);
+  if (rawRows.length <= HEADER_ROW_INDEX) {
+    throw new Error(
+      `Sheet "${sheetName}" does not contain a header row (expected identifiers on Row ${HEADER_ROW_INDEX + 1} after ${TOP_MARGIN_ROWS} margin rows).`,
+    );
   }
 
-  const headerRow = rawRows[0] ?? [];
-  const directiveRow = rawRows[1] ?? [];
+  const headerRow = rawRows[HEADER_ROW_INDEX] ?? [];
+  const directiveRow = rawRows[DIRECTIVE_ROW_INDEX] ?? [];
   const maxCols = Math.max(headerRow.length, directiveRow.length);
 
   const columns: ColumnDef[] = [];
@@ -112,7 +133,7 @@ export function parseWorkbook(
       const directiveText = cellToString(directiveRow[colIdx]).trim();
       if (directiveText) {
         warnings.push(
-          `Column ${colIdx + 1} has a Row 2 directive ("${directiveText}") but no identifier in Row 1; skipped.`,
+          `Column ${colIdx + 1} has a Row ${DIRECTIVE_ROW_INDEX + 1} directive ("${directiveText}") but no identifier in Row ${HEADER_ROW_INDEX + 1}; skipped.`,
         );
       }
       continue;
@@ -139,7 +160,7 @@ export function parseWorkbook(
 
     if (seenIds.has(rawId)) {
       throw new Error(
-        `Duplicate identifier "${rawId}" found in Row 1 (column ${colIdx + 1}).`,
+        `Duplicate identifier "${rawId}" found in Row ${HEADER_ROW_INDEX + 1} (column ${colIdx + 1}).`,
       );
     }
     seenIds.add(rawId);
@@ -162,13 +183,13 @@ export function parseWorkbook(
   }
 
   if (columns.length === 0) {
-    throw new Error('No valid column identifiers were found in Row 1.');
+    throw new Error(`No valid column identifiers were found in Row ${HEADER_ROW_INDEX + 1}.`);
   }
 
   const dataColumns = columns.filter((c) => c.kind === 'data');
   const rows: ParsedSheet['rows'] = [];
 
-  for (let r = 2; r < rawRows.length; r++) {
+  for (let r = DATA_START_ROW_INDEX; r < rawRows.length; r++) {
     const rawRow = rawRows[r] ?? [];
     const data: Record<string, string> = {};
     let hasAnyValue = false;
@@ -192,7 +213,7 @@ export function parseWorkbook(
   // If the sheet has only expression columns (no @data columns), still emit 1 row.
   if (dataColumns.length === 0 && rows.length === 0) {
     rows.push({
-      sourceRowNumber: 3,
+      sourceRowNumber: DATA_START_ROW_INDEX + 1,
       data: {},
     });
   }

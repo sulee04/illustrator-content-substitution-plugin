@@ -6,9 +6,11 @@ import {
   resolveEvaluationOrder,
 } from '../src/engine/evaluator';
 import { isSvgValue, qr, svg } from '../src/engine/preamble';
-import { parseWorkbook } from '../src/engine/spreadsheet';
+import { TOP_MARGIN_ROWS, parseWorkbook } from '../src/engine/spreadsheet';
 import { en } from '../src/i18n/en';
 import { ko } from '../src/i18n/ko';
+
+const TOP_MARGIN: unknown[][] = Array.from({ length: TOP_MARGIN_ROWS }, () => []);
 
 function makeXlsxBuffer(sheets: Record<string, unknown[][]>): ArrayBuffer {
   const wb = XLSX.utils.book_new();
@@ -16,14 +18,18 @@ function makeXlsxBuffer(sheets: Record<string, unknown[][]>): ArrayBuffer {
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     XLSX.utils.book_append_sheet(wb, ws, name);
   }
-  const u8 = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
-  return u8;
+  return XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
 }
 
 describe('spreadsheet parser', () => {
-  it('parses @data, empty Row 2 data markers, __id, and expression columns from xlsx', () => {
+  it('skips top 5 instruction/margin rows and parses Row 6 headers, Row 7 directives, and Row 8+ data', () => {
     const buf = makeXlsxBuffer({
       Sheet1: [
+        ['Tutorial: Put instructions in rows 1-5'],
+        ['Row 6 = identifiers, Row 7 = @data or JS expression, Row 8+ = data'],
+        [],
+        ['Notes...'],
+        [],
         ['__id', 'name', 'slug', 'url', 'label'],
         ['`${__index}_${slug}`', '@data', '', '`https://example.com/${slug}`', 'name.toUpperCase()'],
         ['', 'Alice', 'alice', 'ignored cell', 'also ignored'],
@@ -40,14 +46,21 @@ describe('spreadsheet parser', () => {
       ['label', 'expression'],
     ]);
     expect(parsed.rows).toHaveLength(2);
+    expect(parsed.rows[0].sourceRowNumber).toBe(8);
     expect(parsed.rows[0].data).toEqual({ name: 'Alice', slug: 'alice' });
+    expect(parsed.rows[1].sourceRowNumber).toBe(9);
     expect(parsed.rows[1].data).toEqual({ name: 'Bob', slug: 'bob' });
+  });
+
+  it('rejects non-.xlsx files such as .csv', () => {
+    const buf = new TextEncoder().encode('name\n@data\nAlice').buffer;
+    expect(() => parseWorkbook(buf, 'sample.csv')).toThrow(/Only \.xlsx files are supported/);
   });
 
   it('supports selecting a specific sheet in multi-sheet workbooks', () => {
     const buf = makeXlsxBuffer({
-      First: [['a'], ['@data'], ['1']],
-      Second: [['b'], ['@data'], ['2']],
+      First: [...TOP_MARGIN, ['a'], ['@data'], ['1']],
+      Second: [...TOP_MARGIN, ['b'], ['@data'], ['2']],
     });
 
     const parsed = parseWorkbook(buf, 'multi.xlsx', 'Second');
@@ -59,23 +72,38 @@ describe('spreadsheet parser', () => {
 
   it('rejects duplicate, invalid, reserved, and double-underscore identifiers other than __id', () => {
     expect(() =>
-      parseWorkbook(makeXlsxBuffer({ S: [['name', 'name'], ['@data', '@data']] }), 'dup.xlsx'),
+      parseWorkbook(
+        makeXlsxBuffer({ S: [...TOP_MARGIN, ['name', 'name'], ['@data', '@data']] }),
+        'dup.xlsx',
+      ),
     ).toThrow(/Duplicate identifier/);
 
     expect(() =>
-      parseWorkbook(makeXlsxBuffer({ S: [['bad name'], ['@data']] }), 'bad.xlsx'),
+      parseWorkbook(
+        makeXlsxBuffer({ S: [...TOP_MARGIN, ['bad name'], ['@data']] }),
+        'bad.xlsx',
+      ),
     ).toThrow(/Invalid identifier/);
 
     expect(() =>
-      parseWorkbook(makeXlsxBuffer({ S: [['qr'], ['@data']] }), 'res.xlsx'),
+      parseWorkbook(
+        makeXlsxBuffer({ S: [...TOP_MARGIN, ['qr'], ['@data']] }),
+        'res.xlsx',
+      ),
     ).toThrow(/reserved/);
 
     expect(() =>
-      parseWorkbook(makeXlsxBuffer({ S: [['__index'], ['@data']] }), 'idx.xlsx'),
+      parseWorkbook(
+        makeXlsxBuffer({ S: [...TOP_MARGIN, ['__index'], ['@data']] }),
+        'idx.xlsx',
+      ),
     ).toThrow(/reserved/);
 
     expect(() =>
-      parseWorkbook(makeXlsxBuffer({ S: [['__custom'], ['@data']] }), 'dunder.xlsx'),
+      parseWorkbook(
+        makeXlsxBuffer({ S: [...TOP_MARGIN, ['__custom'], ['@data']] }),
+        'dunder.xlsx',
+      ),
     ).toThrow(/reserved/);
   });
 });
@@ -93,6 +121,7 @@ describe('dependency resolution & evaluator', () => {
   it('resolves out-of-order expression dependencies with __id and __index', async () => {
     const buf = makeXlsxBuffer({
       Sheet1: [
+        ...TOP_MARGIN,
         ['__id', 'greeting', 'fullName', 'first', 'last'],
         ['`card-${__index}-${first.toLowerCase()}`', '`Hello, ${fullName}! (#${__index})`', '`${first} ${last}`', '@data', '@data'],
         ['', '', '', 'Ada', 'Lovelace'],
@@ -127,6 +156,7 @@ describe('dependency resolution & evaluator', () => {
   it('detects circular dependencies between expression columns', async () => {
     const buf = makeXlsxBuffer({
       Sheet1: [
+        ...TOP_MARGIN,
         ['a', 'b'],
         ['b + 1', 'a + 1'],
       ],
@@ -141,6 +171,7 @@ describe('dependency resolution & evaluator', () => {
   it('generates SVG via qr(url, options) and svg() in expressions', async () => {
     const buf = makeXlsxBuffer({
       Sheet1: [
+        ...TOP_MARGIN,
         ['slug', 'url', 'qr_code', 'badge_svg'],
         [
           '@data',
@@ -173,6 +204,7 @@ describe('dependency resolution & evaluator', () => {
   it('normalizes null/undefined to empty string and captures runtime errors per row', async () => {
     const buf = makeXlsxBuffer({
       Sheet1: [
+        ...TOP_MARGIN,
         ['x', 'nullable', 'boom'],
         ['@data', 'x === "empty" ? null : x', 'x === "bad" ? (() => { throw new Error("nope"); })() : "ok"'],
         ['empty', '', ''],

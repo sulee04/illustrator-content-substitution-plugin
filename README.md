@@ -1,17 +1,18 @@
 # Illustrator Content Substitution Plugin
 
-An Adobe Illustrator CEP plugin that reads `.xlsx` or `.csv` spreadsheets, evaluates JavaScript expressions (including styled SVG QR codes via `qr(url, options)`), duplicates the active artboard into a configurable layout, and replaces all objects named `<{identifier}>`.
+An Adobe Illustrator CEP plugin that reads `.xlsx` spreadsheets, evaluates JavaScript expressions (including styled SVG QR codes via `qr(url, options)`), duplicates the active artboard into a configurable layout, and replaces all objects named `<{identifier}>`.
 
 ## Spreadsheet Format
 
-- **Row 1**: Column identifiers (valid JavaScript names, e.g., `name`, `url`, `qr_code`).
+- **Rows 1–5**: 5 top margin rows reserved for tutorial/instructions (ignored by the parser).
+- **Row 6**: Column identifiers (valid JavaScript names, e.g., `name`, `url`, `qr_code`).
   - `__id`: Special identifier whose value sets the generated artboard's name.
   - `__index`: Built-in 1-based row counter (`1, 2, 3, ...`) available inside expressions.
   - All other identifiers starting with `__` are reserved.
-- **Row 2**:
+- **Row 7**:
   - `@data` (or empty cell) marks a data column.
   - Any other value is evaluated as a JavaScript expression per row. Expressions may reference data columns, other computed columns (resolved in dependency order), `__index`, `qr(url, options)` (backed by `qr-code-styling`), and `svg(markup)`.
-- **Rows 3+**: Data values (read only for `@data` columns).
+- **Rows 8+**: Data values (read only for `@data` columns).
 
 ## Build & Test
 
