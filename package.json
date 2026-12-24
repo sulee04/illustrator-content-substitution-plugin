@@ -10,6 +10,7 @@
     "build": "vite build && node scripts/assemble-cep.mjs",
     "build:en": "PLUGIN_LANG=en npm run build",
     "build:ko": "PLUGIN_LANG=ko npm run build",
+    "build:sample": "node scripts/build-sample-xlsx.mjs",
     "package": "PLUGIN_LANG=ko npm run build && PLUGIN_LANG=ko node scripts/package-zxp.mjs",
     "package:en": "PLUGIN_LANG=en npm run build && PLUGIN_LANG=en node scripts/package-zxp.mjs",
     "package:ko": "PLUGIN_LANG=ko npm run build && PLUGIN_LANG=ko node scripts/package-zxp.mjs",
