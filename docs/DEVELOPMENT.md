@@ -11,6 +11,11 @@
 ## Project Structure
 
 ```text
+├── assets/
+│   └── template.xlsx         # Source template used to build release/sample.xlsx
+├── skills/
+│   └── illustrator-content-substitution-sheet/
+│       └── SKILL.md          # Agent skill injected into {{SKILL}} in release/sample.xlsx
 ├── CSXS/
 │   └── manifest.xml          # CEP 7.0 manifest (ILST host, Node enabled)
 ├── src/
@@ -25,6 +30,7 @@
 │   └── panel/                # CEP panel UI (HTML, CSS, TS) & CSInterface bridge
 ├── scripts/
 │   ├── assemble-cep.mjs      # Copies manifest.xml (localized <Menu>) & illustrator.jsx into dist/
+│   ├── build-sample-xlsx.mjs # Injects skills/.../SKILL.md into assets/template.xlsx -> release/sample.xlsx
 │   ├── package-zxp.mjs       # Signs dist/ into release/content-substitution-v<ver>-<lang>.zxp
 │   ├── sync-version.mjs      # Syncs package.json version into CSXS/manifest.xml
 │   ├── install-mac.sh        # Enables PlayerDebugMode & symlinks dist/ on macOS
@@ -51,7 +57,7 @@ npm install
 npm run dev       # English UI
 npm run dev:ko    # Korean UI
 ```
-Open `http://localhost:5173/` and resize the viewport to ~`360–420px` wide to match an Illustrator panel. You can load `.xlsx` files (such as `examples/sample.xlsx`) directly in the browser to preview parsing, expression evaluation, QR rendering, and layout.
+Open `http://localhost:5173/` and resize the viewport to ~`360–420px` wide to match an Illustrator panel. Run `npm run build:sample` and load `release/sample.xlsx` (or `assets/template.xlsx`) directly in the browser to preview parsing, expression evaluation, QR rendering, and layout.
 
 ### Live testing inside Adobe Illustrator
 1. Build the standalone CEP bundle into `dist/`:

@@ -18,12 +18,13 @@ This plugin reads an `.xlsx` spreadsheet, evaluates JavaScript expressions per r
 
 Only `.xlsx` files are supported. Each sheet follows this fixed row layout:
 
-| Rows | Purpose |
+| Area | Purpose |
 | :--- | :--- |
 | **Rows 1–5** | **Top margin** — reserved for tutorials, notes, or instructions (ignored by the plugin, whether filled or blank). |
-| **Row 6** | **Identifiers** — valid JavaScript names matching `<{identifier}>` in Illustrator. |
-| **Row 7** | **Column mode** — `@data` (or leave empty) for raw input columns, or a **JavaScript expression** for computed columns. |
-| **Rows 8+** | **Data rows** — read only for `@data` columns. Empty rows are skipped. |
+| **Column A (Rows 6+)** | **Left margin** — ignored by the plugin (reserved for row labels). All identifiers, expressions, and data start at **Column B**. |
+| **Row 6 (Col B+)** | **Identifiers** — valid JavaScript names matching `<{identifier}>` in Illustrator. |
+| **Row 7 (Col B+)** | **Column mode** — `@data` (or leave empty) for raw input columns, or a **JavaScript expression** for computed columns. |
+| **Rows 8+ (Col B+)** | **Data rows** — read only for `@data` columns. Empty rows are skipped. |
 
 ### Special & Reserved Identifiers
 - **`__id`**: Optional column (can be `@data` or an expression) whose evaluated value sets the **name of each generated artboard**. If omitted or empty, artboards are named `Row 1`, `Row 2`, etc.
@@ -38,7 +39,7 @@ Only `.xlsx` files are supported. Each sheet follows this fixed row layout:
 | | `Alice Kim` | `alice-kim` | | |
 | | `Bob Park` | `bob-park` | | |
 
-See [sample.xlsx](../examples/sample.xlsx) for a ready-to-use workbook.
+Download `sample.xlsx` from the latest release (built from [assets/template.xlsx](../assets/template.xlsx) with [SKILL.md](../skills/illustrator-content-substitution-sheet/SKILL.md) embedded in Rows 1–5) — you can drop it directly into an AI agent and describe what you want.
 
 ---
 
