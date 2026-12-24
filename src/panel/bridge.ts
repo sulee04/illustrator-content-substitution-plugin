@@ -1,11 +1,13 @@
 import { isSvgValue } from '../engine/preamble';
+import { SPECIAL_ARTBOARD_ID } from '../engine/spreadsheet';
 import type {
   ActiveDocumentInfo,
   EvaluationResult,
   HostExecutionResult,
-  HostSubstitutionPayload,
+  HostRowPayload,
   LayoutOptions,
 } from '../engine/types';
+import { t } from '../i18n';
 
 interface AdobeCepRuntime {
   evalScript: (script: string, callback?: (result: string) => void) => void;
@@ -49,15 +51,24 @@ function evalScript(script: string): Promise<string> {
   });
 }
 
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => setTimeout(resolve, 0));
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
+}
+
 let hostLoaded = false;
 
 export async function ensureHostLoaded(): Promise<void> {
   if (!isCepEnvironment() || hostLoaded) return;
   const cep = window.__adobe_cep__!;
-  // SystemPath.EXTENSION = "extension"
   const extRoot = cep.getSystemPath('extension');
   const jsxPath = `${extRoot}/host/illustrator.jsx`.replace(/\\/g, '/');
-  const script = `if (typeof $.global.ContentSubHost === "undefined") { $.evalFile(${JSON.stringify(jsxPath)}); } "ok";`;
+  const script = `if (typeof $.global.ContentSubHost === "undefined" || typeof $.global.ContentSubHost.beginBatch !== "function") { $.evalFile(${JSON.stringify(jsxPath)}); } "ok";`;
   await evalScript(script);
   hostLoaded = true;
 }
@@ -67,7 +78,7 @@ export async function getActiveDocumentInfo(): Promise<ActiveDocumentInfo> {
     return {
       ok: false,
       detectedPlaceholders: [],
-      error: 'Running in browser preview mode (outside Adobe Illustrator).',
+      error: t('errBrowserPreview'),
     };
   }
 
@@ -84,9 +95,15 @@ export async function getActiveDocumentInfo(): Promise<ActiveDocumentInfo> {
   }
 }
 
+export interface SubstitutionProgressCallbacks {
+  onProgress?: (done: number, total: number) => void;
+  onFinalizing?: () => void;
+}
+
 export async function runSubstitutionsInIllustrator(
   evaluation: EvaluationResult,
   layout: LayoutOptions,
+  callbacks?: SubstitutionProgressCallbacks,
 ): Promise<HostExecutionResult> {
   if (!isCepEnvironment()) {
     return {
@@ -94,7 +111,7 @@ export async function runSubstitutionsInIllustrator(
       createdArtboards: 0,
       replacedCount: 0,
       warnings: [],
-      error: 'Cannot generate artboards outside Adobe Illustrator.',
+      error: t('errCannotRunOutside'),
     };
   }
 
@@ -114,53 +131,98 @@ export async function runSubstitutionsInIllustrator(
   const path = nodeRequire('path') as typeof import('node:path');
 
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-content-sub-'));
+  let batchStarted = false;
 
   try {
     await ensureHostLoaded();
 
-    const payload: HostSubstitutionPayload = {
-      layout,
-      rows: evaluation.rows.map((row) => {
-        const substitutions: HostSubstitutionPayload['rows'][number]['substitutions'] = {};
+    const beginRaw = await evalScript(
+      `$.global.ContentSubHost.beginBatch(${JSON.stringify(JSON.stringify(layout))});`,
+    );
+    const beginRes = JSON.parse(beginRaw) as { ok: boolean; error?: string };
+    if (!beginRes.ok) {
+      return {
+        ok: false,
+        createdArtboards: 0,
+        replacedCount: 0,
+        warnings: [],
+        error: beginRes.error ?? t('errUnknown'),
+      };
+    }
+    batchStarted = true;
 
-        for (const col of evaluation.columns) {
-          const val = row.values[col.id];
-          if (isSvgValue(val)) {
-            const safeId = col.id.replace(/[^A-Za-z0-9_-]/g, '_');
-            const svgPath = path.join(tempDir, `row-${row.rowIndex + 1}-${safeId}.svg`);
-            fs.writeFileSync(svgPath, val.content, 'utf8');
-            substitutions[col.id] = {
-              type: 'svg',
-              filePath: svgPath.replace(/\\/g, '/'),
-            };
-          } else {
-            substitutions[col.id] = {
-              type: 'text',
-              value: val ?? '',
-            };
-          }
+    const total = evaluation.rows.length;
+    callbacks?.onProgress?.(0, total);
+    await nextFrame();
+
+    for (let i = 0; i < total; i++) {
+      const row = evaluation.rows[i];
+      const substitutions: HostRowPayload['substitutions'] = {};
+
+      for (const col of evaluation.columns) {
+        const val = row.values[col.id];
+        if (isSvgValue(val)) {
+          const safeId = col.id.replace(/[^A-Za-z0-9_-]/g, '_');
+          const svgPath = path.join(tempDir, `row-${row.rowIndex + 1}-${safeId}.svg`);
+          fs.writeFileSync(svgPath, val.content, 'utf8');
+          substitutions[col.id] = {
+            type: 'svg',
+            filePath: svgPath.replace(/\\/g, '/'),
+          };
+        } else {
+          substitutions[col.id] = {
+            type: 'text',
+            value: val ?? '',
+          };
         }
+      }
 
-        let artboardName = `Row ${row.rowIndex + 1}`;
-        if (layout.artboardNameColumn) {
-          const nameVal = row.values[layout.artboardNameColumn];
-          if (typeof nameVal === 'string' && nameVal.trim()) {
-            artboardName = nameVal.trim();
-          }
-        }
+      const idVal = row.values[SPECIAL_ARTBOARD_ID];
+      const artboardName =
+        typeof idVal === 'string' && idVal.trim()
+          ? idVal.trim()
+          : t('defaultArtboardName', { index: row.rowIndex + 1 });
 
+      const rowPayload: HostRowPayload = {
+        rowIndex: row.rowIndex,
+        artboardName,
+        substitutions,
+      };
+
+      const rowRaw = await evalScript(
+        `$.global.ContentSubHost.processRow(${JSON.stringify(JSON.stringify(rowPayload))});`,
+      );
+      const rowRes = JSON.parse(rowRaw) as { ok: boolean; error?: string };
+      if (!rowRes.ok) {
+        await evalScript('$.global.ContentSubHost.endBatch(false);');
+        batchStarted = false;
         return {
-          artboardName,
-          substitutions,
+          ok: false,
+          createdArtboards: i,
+          replacedCount: 0,
+          warnings: [],
+          error: rowRes.error ?? t('errUnknown'),
         };
-      }),
-    };
+      }
 
-    const payloadJson = JSON.stringify(payload);
-    const script = `$.global.ContentSubHost.applySubstitutions(${JSON.stringify(payloadJson)});`;
-    const rawResult = await evalScript(script);
-    return JSON.parse(rawResult) as HostExecutionResult;
+      callbacks?.onProgress?.(i + 1, total);
+      await nextFrame();
+    }
+
+    callbacks?.onFinalizing?.();
+    await nextFrame();
+
+    const endRaw = await evalScript('$.global.ContentSubHost.endBatch(true);');
+    batchStarted = false;
+    return JSON.parse(endRaw) as HostExecutionResult;
   } catch (err) {
+    if (batchStarted) {
+      try {
+        await evalScript('$.global.ContentSubHost.endBatch(false);');
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
     return {
       ok: false,
       createdArtboards: 0,

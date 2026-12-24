@@ -1,9 +1,11 @@
 /**
  * Adobe Illustrator ExtendScript (ES3) Host for Content Substitution Plugin.
- * Exposed on $.global.ContentSubHost.
+ * Exposed on $.global.ContentSubHost with chunked per-row batch execution
+ * so the CEP panel can remain responsive and update a live progress bar.
  */
 $.global.ContentSubHost = (function () {
   var PLACEHOLDER_RE = /^<\{([A-Za-z_$][A-Za-z0-9_$]*)\}>$/;
+  var _batch = null;
 
   // --- Minimal ES3 JSON serializer ---
   function escapeJsonString(str) {
@@ -69,10 +71,6 @@ $.global.ContentSubHost = (function () {
     return true;
   }
 
-  /**
-   * Collects top-level pageItems across all editable layers whose bounds
-   * intersect the given artboard rectangle.
-   */
   function collectTemplateItems(doc, abRect) {
     var result = [];
 
@@ -86,7 +84,7 @@ $.global.ContentSubHost = (function () {
             result.push(item);
           }
         } catch (e) {
-          // Ignore items without valid bounds (e.g. empty guides)
+          // Ignore items without valid bounds
         }
       }
       for (var j = 0; j < layer.layers.length; j++) {
@@ -100,15 +98,10 @@ $.global.ContentSubHost = (function () {
     return result;
   }
 
-  /**
-   * Recursively collects items matching `<{identifier}>` inside a root item
-   * (supports nested GroupItems). Collected in a snapshot array before mutation.
-   */
   function collectNamedTargets(rootItem, outTargets) {
     var id = extractPlaceholderId(rootItem.name);
     if (id) {
       outTargets.push({ id: id, item: rootItem });
-      // If a GroupItem itself is named <{id}>, treat the whole group as the target
       return;
     }
     if (rootItem.typename === 'GroupItem') {
@@ -174,7 +167,6 @@ $.global.ContentSubHost = (function () {
     var count = Math.max(1, parseInt(layout.count, 10) || 1);
     var mode = layout.mode || 'grid-row';
 
-    // Anchor start position: if keeping template, offset away so nothing overlaps it
     var startLeft = left;
     var startTop = top;
     if (layout.keepTemplate) {
@@ -197,7 +189,6 @@ $.global.ContentSubHost = (function () {
       row = index % count;
       col = Math.floor(index / count);
     } else {
-      // grid-row (default)
       col = index % count;
       row = Math.floor(index / count);
     }
@@ -224,7 +215,6 @@ $.global.ContentSubHost = (function () {
     var container = targetItem.parent;
     var svgGroup = container.groupItems.createFromFile(svgFile);
 
-    // Place at exact same z-order & container as placeholder
     svgGroup.move(targetItem, ElementPlacement.PLACEBEFORE);
 
     var gBounds = svgGroup.geometricBounds;
@@ -237,16 +227,15 @@ $.global.ContentSubHost = (function () {
       svgGroup.resize(
         pct,
         pct,
-        true,  // changePositions
-        true,  // changeFillPatterns
-        true,  // changeFillGradients
-        true,  // changeStrokePattern
-        pct,   // changeLineWidths
+        true,
+        true,
+        true,
+        true,
+        pct,
         Transformation.CENTER
       );
     }
 
-    // Center inside placeholder bounds
     var newBounds = svgGroup.geometricBounds;
     var newCx = (newBounds[0] + newBounds[2]) / 2;
     var newCy = (newBounds[1] + newBounds[3]) / 2;
@@ -270,38 +259,21 @@ $.global.ContentSubHost = (function () {
       return false;
     }
 
-    // Illustrator TextFrame uses \r for paragraph breaks
     var normalized = String(textValue).replace(/\r\n/g, '\r').replace(/\n/g, '\r');
     targetItem.contents = normalized;
     return true;
   }
 
-  function applySubstitutions(payloadJson) {
+  function beginBatch(layoutJson) {
     try {
       if (app.documents.length === 0) {
         return toJson({
           ok: false,
-          createdArtboards: 0,
-          replacedCount: 0,
-          warnings: [],
           error: 'No Illustrator document is currently open.',
         });
       }
 
-      var payload = parseJson(payloadJson);
-      var layout = payload.layout || {};
-      var rows = payload.rows || [];
-
-      if (rows.length === 0) {
-        return toJson({
-          ok: false,
-          createdArtboards: 0,
-          replacedCount: 0,
-          warnings: [],
-          error: 'No rows provided to generate.',
-        });
-      }
-
+      var layout = parseJson(layoutJson) || {};
       var doc = app.activeDocument;
       var templateAbIndex = doc.artboards.getActiveArtboardIndex();
       var templateAb = doc.artboards[templateAbIndex];
@@ -313,72 +285,134 @@ $.global.ContentSubHost = (function () {
         warnings.push('No unlocked/visible artwork was found on the active artboard.');
       }
 
-      var createdArtboards = 0;
-      var replacedCount = 0;
+      _batch = {
+        doc: doc,
+        layout: layout,
+        templateAbIndex: templateAbIndex,
+        templateRect: templateRect,
+        templateItems: templateItems,
+        createdArtboards: 0,
+        replacedCount: 0,
+        warnings: warnings,
+      };
 
-      for (var r = 0; r < rows.length; r++) {
-        var rowSpec = rows[r];
-        var rowLabel = 'Row ' + (r + 1);
-        var targetRect = computeArtboardOrigin(r, templateRect, layout);
-        var dx = targetRect[0] - templateRect[0];
-        var dy = targetRect[1] - templateRect[1];
+      return toJson({
+        ok: true,
+        templateItemCount: templateItems.length,
+        warnings: warnings,
+      });
+    } catch (err) {
+      _batch = null;
+      return toJson({
+        ok: false,
+        error: String(err),
+      });
+    }
+  }
 
-        var newAb = doc.artboards.add(targetRect);
-        if (rowSpec.artboardName) {
-          newAb.name = String(rowSpec.artboardName);
+  function processRow(rowJson) {
+    try {
+      if (!_batch) {
+        return toJson({
+          ok: false,
+          error: 'No active substitution batch.',
+        });
+      }
+
+      var rowSpec = parseJson(rowJson);
+      var r = parseInt(rowSpec.rowIndex, 10) || 0;
+      var rowLabel = 'Row ' + (r + 1);
+      var targetRect = computeArtboardOrigin(r, _batch.templateRect, _batch.layout);
+      var dx = targetRect[0] - _batch.templateRect[0];
+      var dy = targetRect[1] - _batch.templateRect[1];
+
+      var newAb = _batch.doc.artboards.add(targetRect);
+      if (rowSpec.artboardName) {
+        newAb.name = String(rowSpec.artboardName);
+      }
+      _batch.createdArtboards++;
+
+      var duplicatedItems = [];
+      for (var i = _batch.templateItems.length - 1; i >= 0; i--) {
+        var srcItem = _batch.templateItems[i];
+        if (!isLayerEditable(srcItem.layer)) continue;
+        var dup = srcItem.duplicate(srcItem.layer, ElementPlacement.PLACEATBEGINNING);
+        if (dx !== 0 || dy !== 0) {
+          dup.translate(dx, dy);
         }
-        createdArtboards++;
+        duplicatedItems.push(dup);
+      }
 
-        // Duplicate template items in reverse order so z-order is preserved
-        var duplicatedItems = [];
-        for (var i = templateItems.length - 1; i >= 0; i--) {
-          var srcItem = templateItems[i];
-          if (!isLayerEditable(srcItem.layer)) continue;
-          var dup = srcItem.duplicate(srcItem.layer, ElementPlacement.PLACEATBEGINNING);
-          if (dx !== 0 || dy !== 0) {
-            dup.translate(dx, dy);
+      var targets = [];
+      for (var d = 0; d < duplicatedItems.length; d++) {
+        collectNamedTargets(duplicatedItems[d], targets);
+      }
+
+      var subs = rowSpec.substitutions || {};
+      var rowReplaced = 0;
+      var rowWarnings = [];
+
+      for (var t = 0; t < targets.length; t++) {
+        var target = targets[t];
+        if (!subs.hasOwnProperty(target.id)) continue;
+        var sub = subs[target.id];
+        if (!sub) continue;
+
+        if (sub.type === 'svg') {
+          if (replaceWithSvg(target.item, sub.filePath, target.id, rowWarnings, rowLabel)) {
+            rowReplaced++;
           }
-          duplicatedItems.push(dup);
-        }
-
-        // Collect all <{identifier}> targets inside the duplicated artwork
-        var targets = [];
-        for (var d = 0; d < duplicatedItems.length; d++) {
-          collectNamedTargets(duplicatedItems[d], targets);
-        }
-
-        var subs = rowSpec.substitutions || {};
-        for (var t = 0; t < targets.length; t++) {
-          var target = targets[t];
-          if (!subs.hasOwnProperty(target.id)) continue;
-          var sub = subs[target.id];
-          if (!sub) continue;
-
-          if (sub.type === 'svg') {
-            if (replaceWithSvg(target.item, sub.filePath, target.id, warnings, rowLabel)) {
-              replacedCount++;
-            }
-          } else if (sub.type === 'text') {
-            if (replaceWithText(target.item, sub.value, target.id, warnings, rowLabel)) {
-              replacedCount++;
-            }
+        } else if (sub.type === 'text') {
+          if (replaceWithText(target.item, sub.value, target.id, rowWarnings, rowLabel)) {
+            rowReplaced++;
           }
         }
       }
 
-      // Optionally remove the original template artboard & its artwork
-      if (!layout.keepTemplate) {
-        for (var k = 0; k < templateItems.length; k++) {
+      _batch.replacedCount += rowReplaced;
+      for (var w = 0; w < rowWarnings.length; w++) {
+        _batch.warnings.push(rowWarnings[w]);
+      }
+
+      return toJson({
+        ok: true,
+        replacedCount: rowReplaced,
+        warnings: rowWarnings,
+      });
+    } catch (err) {
+      return toJson({
+        ok: false,
+        error: String(err),
+      });
+    }
+  }
+
+  function endBatch(shouldCommit) {
+    try {
+      if (!_batch) {
+        return toJson({
+          ok: true,
+          createdArtboards: 0,
+          replacedCount: 0,
+          warnings: [],
+        });
+      }
+
+      var batch = _batch;
+      _batch = null;
+
+      if (shouldCommit && !batch.layout.keepTemplate) {
+        for (var k = 0; k < batch.templateItems.length; k++) {
           try {
-            templateItems[k].remove();
+            batch.templateItems[k].remove();
           } catch (e) {
             // Item may already be gone
           }
         }
         try {
-          doc.artboards[templateAbIndex].remove();
+          batch.doc.artboards[batch.templateAbIndex].remove();
         } catch (e2) {
-          warnings.push('Could not remove original template artboard: ' + String(e2));
+          batch.warnings.push('Could not remove original template artboard: ' + String(e2));
         }
       }
 
@@ -386,11 +420,12 @@ $.global.ContentSubHost = (function () {
 
       return toJson({
         ok: true,
-        createdArtboards: createdArtboards,
-        replacedCount: replacedCount,
-        warnings: warnings,
+        createdArtboards: batch.createdArtboards,
+        replacedCount: batch.replacedCount,
+        warnings: batch.warnings,
       });
     } catch (err) {
+      _batch = null;
       return toJson({
         ok: false,
         createdArtboards: 0,
@@ -403,6 +438,8 @@ $.global.ContentSubHost = (function () {
 
   return {
     getActiveDocumentInfo: getActiveDocumentInfo,
-    applySubstitutions: applySubstitutions,
+    beginBatch: beginBatch,
+    processRow: processRow,
+    endBatch: endBatch,
   };
 })();
