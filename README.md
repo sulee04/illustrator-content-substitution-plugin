@@ -5,39 +5,37 @@ An Adobe Illustrator CEP plugin that reads `.xlsx` or `.csv` spreadsheets, evalu
 ## Spreadsheet Format
 
 - **Row 1**: Column identifiers (valid JavaScript names, e.g., `name`, `url`, `qr_code`).
+  - `__id`: Special identifier whose value sets the generated artboard's name.
+  - `__index`: Built-in 1-based row counter (`1, 2, 3, ...`) available inside expressions.
+  - All other identifiers starting with `__` are reserved.
 - **Row 2**:
   - `@data` (or empty cell) marks a data column.
-  - Any other value is evaluated as a JavaScript expression per row. Expressions may reference data columns, other computed columns (resolved in dependency order), `$row` (1-based row index), `qr(url, options)` (backed by `qr-code-styling`), and `svg(markup)`.
+  - Any other value is evaluated as a JavaScript expression per row. Expressions may reference data columns, other computed columns (resolved in dependency order), `__index`, `qr(url, options)` (backed by `qr-code-styling`), and `svg(markup)`.
 - **Rows 3+**: Data values (read only for `@data` columns).
-
-## Illustrator Template Setup
-
-Name any object on your active artboard `<{identifier}>` in the Layers panel (for example `<{name}>` on a text frame, `<{qr_code}>` on a placeholder rectangle).
-
-- **Strings** replace `TextFrame.contents` while preserving styling.
-- **SVGs** are imported as native editable vector groups, proportionally fitted and centered inside the placeholder's bounding box at the same layer and z-order, and the placeholder is removed.
 
 ## Build & Test
 
 ```bash
 npm install
 npm test
-npm run build
+npm run build        # English (default)
+npm run build:ko     # Korean
 ```
 
-`npm run build` outputs a self-contained CEP extension in `dist/` (no runtime `node_modules` needed).
+Language is selected at build time via `PLUGIN_LANG=en|ko`.
 
-## Installation
+## Packaging & Installation
 
 ### End-User (`.zxp` via Anastasiy's Extension Manager)
-1. Build and package a signed `.zxp`:
+1. Build and sign a `.zxp` package:
    ```bash
-   npm run package
+   npm run package      # Korean (default)
+   npm run package:en   # English
    ```
 2. Drag `release/content-substitution.zxp` into [Anastasiy's Extension Manager](https://install.anastasiy.com/).
-3. Restart Adobe Illustrator and open **Window → Extensions (legacy) → Content Substitution**.
+3. Restart Adobe Illustrator and open **Window → Extensions → Content Substitution** (or **콘텐츠 치환**).
 
 ### Local / Developer Install
 - **macOS**: `./scripts/install-mac.sh`
 - **Windows**: `.\scripts\install-win.ps1`
-- Restart Adobe Illustrator and open **Window → Extensions (legacy) → Content Substitution**.
+- Restart Adobe Illustrator and open **Window → Extensions → Content Substitution**.

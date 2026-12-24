@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="9.0" ExtensionBundleId="com.rescene.content-substitution" ExtensionBundleVersion="0.1.0" ExtensionBundleName="Content Substitution" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.rescene.content-substitution" ExtensionBundleVersion="0.1.0" ExtensionBundleName="Content Substitution" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
     <Extension Id="com.rescene.content-substitution.panel" Version="0.1.0" />
   </ExtensionList>
@@ -34,11 +34,11 @@
           <Geometry>
             <Size>
               <Height>640</Height>
-              <Width>420</Width>
+              <Width>400</Width>
             </Size>
             <MinSize>
-              <Height>380</Height>
-              <Width>300</Width>
+              <Height>360</Height>
+              <Width>280</Width>
             </MinSize>
           </Geometry>
         </UI>
