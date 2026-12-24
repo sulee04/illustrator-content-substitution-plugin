@@ -8,7 +8,7 @@
   </head>
   <body>
     <div id="app" class="grid-shell">
-      <!-- 1. Info -->
+      <!-- 1. Info (including Source & conditional Sheet row) -->
       <section class="grid-block" id="info-section">
         <div class="kv-grid">
           <div class="kv-row">
@@ -23,11 +23,29 @@
             <span class="kv-key" data-i18n="labelPlaceholders">Detected</span>
             <span id="detected-placeholders" class="kv-val mono muted">—</span>
           </div>
+          <div class="kv-row">
+            <span class="kv-key" data-i18n="labelSource">Source</span>
+            <div class="kv-val kv-val-source">
+              <span id="file-name" class="file-name mono muted" data-i18n="noFileSelected">No file selected</span>
+              <input id="file-input" type="file" accept=".xlsx" class="hidden" />
+              <button id="btn-choose-file" class="btn btn-inline" type="button" data-i18n="btnChooseFile">
+                Choose
+              </button>
+            </div>
+          </div>
+          <div id="sheet-picker-row" class="kv-row hidden">
+            <label class="kv-key" for="sheet-select" data-i18n="labelSheet">Sheet</label>
+            <div class="kv-val kv-val-select">
+              <select id="sheet-select"></select>
+            </div>
+          </div>
         </div>
         <div id="doc-error" class="notice notice-warn hidden"></div>
+        <div id="parse-error" class="notice notice-error hidden"></div>
+        <div id="eval-errors" class="notice notice-error hidden"></div>
       </section>
 
-      <!-- 2. Status / Progress (between Info and Spreadsheet) -->
+      <!-- 2. Status / Progress -->
       <section class="grid-block hidden" id="status-section">
         <div id="progress-wrap" class="progress-wrap hidden">
           <div class="progress-meta">
@@ -41,29 +59,7 @@
         <div id="run-status" class="notice hidden"></div>
       </section>
 
-      <!-- 3. Spreadsheet (Choose button on same row as title) -->
-      <section class="grid-block" id="spreadsheet-section">
-        <div class="inline-header">
-          <span class="section-title" data-i18n="sectionSpreadsheet">Spreadsheet</span>
-          <input id="file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
-          <button id="btn-choose-file" class="btn btn-outline" type="button" data-i18n="btnChooseFile">
-            Choose .xlsx / .csv
-          </button>
-        </div>
-
-        <div class="meta-bar">
-          <span id="file-name" class="file-name mono muted" data-i18n="noFileSelected">No file selected</span>
-          <div id="sheet-picker-row" class="sheet-picker hidden">
-            <label for="sheet-select" data-i18n="labelSheet">Sheet</label>
-            <select id="sheet-select"></select>
-          </div>
-        </div>
-
-        <div id="parse-error" class="notice notice-error hidden"></div>
-        <div id="eval-errors" class="notice notice-error hidden"></div>
-      </section>
-
-      <!-- 4. Refresh & Substitute Actions -->
+      <!-- 3. Refresh & Substitute Actions -->
       <section class="action-grid">
         <button id="btn-refresh-doc" class="btn btn-action" type="button" data-i18n="btnRefresh">
           Refresh
@@ -115,7 +111,7 @@
       </details>
 
       <!-- 6. Preview (Collapsible) -->
-      <details class="grid-block collapsible hidden" id="preview-section" open>
+      <details class="grid-block collapsible hidden" id="preview-section">
         <summary class="collapsible-summary">
           <div class="summary-left">
             <span class="section-title" data-i18n="sectionPreview">Preview</span>
