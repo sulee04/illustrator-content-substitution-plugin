@@ -1,6 +1,6 @@
 {
   "name": "illustrator-content-substitution-plugin",
-  "version": "0.1.1",
+  "version": "1.0.0",
   "private": true,
   "description": "Adobe Illustrator CEP plugin for spreadsheet-driven content substitution (text & SVG/QR) across generated artboards",
   "type": "module",
