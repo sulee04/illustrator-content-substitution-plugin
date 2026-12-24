@@ -7,6 +7,8 @@ import {
 } from '../src/engine/evaluator';
 import { isSvgValue, qr, svg } from '../src/engine/preamble';
 import { parseWorkbook } from '../src/engine/spreadsheet';
+import { en } from '../src/i18n/en';
+import { ko } from '../src/i18n/ko';
 
 function makeXlsxBuffer(sheets: Record<string, unknown[][]>): ArrayBuffer {
   const wb = XLSX.utils.book_new();
@@ -19,18 +21,19 @@ function makeXlsxBuffer(sheets: Record<string, unknown[][]>): ArrayBuffer {
 }
 
 describe('spreadsheet parser', () => {
-  it('parses @data, empty Row 2 data markers, and expression columns from xlsx', () => {
+  it('parses @data, empty Row 2 data markers, __id, and expression columns from xlsx', () => {
     const buf = makeXlsxBuffer({
       Sheet1: [
-        ['name', 'slug', 'url', 'label'],
-        ['@data', '', '`https://example.com/${slug}`', 'name.toUpperCase()'],
-        ['Alice', 'alice', 'ignored cell', 'also ignored'],
-        ['Bob', 'bob', '', ''],
+        ['__id', 'name', 'slug', 'url', 'label'],
+        ['`${__index}_${slug}`', '@data', '', '`https://example.com/${slug}`', 'name.toUpperCase()'],
+        ['', 'Alice', 'alice', 'ignored cell', 'also ignored'],
+        ['', 'Bob', 'bob', '', ''],
       ],
     });
 
     const parsed = parseWorkbook(buf, 'test.xlsx');
     expect(parsed.columns.map((c) => [c.id, c.kind])).toEqual([
+      ['__id', 'expression'],
       ['name', 'data'],
       ['slug', 'data'],
       ['url', 'expression'],
@@ -54,7 +57,7 @@ describe('spreadsheet parser', () => {
     expect(parsed.rows[0].data).toEqual({ b: '2' });
   });
 
-  it('rejects duplicate, invalid, and reserved identifiers', () => {
+  it('rejects duplicate, invalid, reserved, and double-underscore identifiers other than __id', () => {
     expect(() =>
       parseWorkbook(makeXlsxBuffer({ S: [['name', 'name'], ['@data', '@data']] }), 'dup.xlsx'),
     ).toThrow(/Duplicate identifier/);
@@ -65,6 +68,14 @@ describe('spreadsheet parser', () => {
 
     expect(() =>
       parseWorkbook(makeXlsxBuffer({ S: [['qr'], ['@data']] }), 'res.xlsx'),
+    ).toThrow(/reserved/);
+
+    expect(() =>
+      parseWorkbook(makeXlsxBuffer({ S: [['__index'], ['@data']] }), 'idx.xlsx'),
+    ).toThrow(/reserved/);
+
+    expect(() =>
+      parseWorkbook(makeXlsxBuffer({ S: [['__custom'], ['@data']] }), 'dunder.xlsx'),
     ).toThrow(/reserved/);
   });
 });
@@ -79,27 +90,37 @@ describe('dependency resolution & evaluator', () => {
     expect(refs.sort()).toEqual(['baz', 'foo']);
   });
 
-  it('resolves out-of-order expression dependencies via topological sort', async () => {
+  it('resolves out-of-order expression dependencies with __id and __index', async () => {
     const buf = makeXlsxBuffer({
       Sheet1: [
-        ['greeting', 'fullName', 'first', 'last'],
-        ['`Hello, ${fullName}! (#${$row})`', '`${first} ${last}`', '@data', '@data'],
-        ['', '', 'Ada', 'Lovelace'],
-        ['', '', 'Grace', 'Hopper'],
+        ['__id', 'greeting', 'fullName', 'first', 'last'],
+        ['`card-${__index}-${first.toLowerCase()}`', '`Hello, ${fullName}! (#${__index})`', '`${first} ${last}`', '@data', '@data'],
+        ['', '', '', 'Ada', 'Lovelace'],
+        ['', '', '', 'Grace', 'Hopper'],
       ],
     });
 
     const parsed = parseWorkbook(buf, 'order.xlsx');
-    expect(resolveEvaluationOrder(parsed.columns)).toEqual(['fullName', 'greeting']);
+    expect(resolveEvaluationOrder(parsed.columns)).toEqual(['__id', 'fullName', 'greeting']);
 
-    const result = await evaluateSheet(parsed);
+    const progressSteps: Array<[number, number]> = [];
+    const result = await evaluateSheet(parsed, {
+      onProgress: (done, total) => progressSteps.push([done, total]),
+    });
+
     expect(result.hasErrors).toBe(false);
+    expect(progressSteps).toEqual([
+      [1, 2],
+      [2, 2],
+    ]);
     expect(result.rows[0].values).toEqual({
+      __id: 'card-1-ada',
       first: 'Ada',
       last: 'Lovelace',
       fullName: 'Ada Lovelace',
       greeting: 'Hello, Ada Lovelace! (#1)',
     });
+    expect(result.rows[1].values.__id).toBe('card-2-grace');
     expect(result.rows[1].values.greeting).toBe('Hello, Grace Hopper! (#2)');
   });
 
@@ -173,5 +194,9 @@ describe('dependency resolution & evaluator', () => {
     expect(res.content).toContain('<svg');
 
     expect(() => svg('not an svg')).toThrow(/valid SVG/);
+  });
+
+  it('keeps English and Korean i18n resource packs in sync', () => {
+    expect(Object.keys(ko).sort()).toEqual(Object.keys(en).sort());
   });
 });

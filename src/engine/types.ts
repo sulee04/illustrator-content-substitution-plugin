@@ -50,19 +50,16 @@ export interface LayoutOptions {
   spacingX: number; // in points
   spacingY: number; // in points
   keepTemplate: boolean;
-  artboardNameColumn: string; // empty string = default naming
 }
 
-export interface HostSubstitutionPayload {
-  layout: LayoutOptions;
-  rows: Array<{
-    artboardName: string;
-    substitutions: Record<
-      string,
-      | { type: 'text'; value: string }
-      | { type: 'svg'; filePath: string }
-    >;
-  }>;
+export interface HostRowPayload {
+  rowIndex: number;
+  artboardName: string;
+  substitutions: Record<
+    string,
+    | { type: 'text'; value: string }
+    | { type: 'svg'; filePath: string }
+  >;
 }
 
 export interface HostExecutionResult {

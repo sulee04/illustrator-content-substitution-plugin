@@ -1,12 +1,13 @@
 import * as XLSX from 'xlsx';
 import type { ColumnDef, ParsedSheet } from './types';
 
+export const SPECIAL_ARTBOARD_ID = '__id';
+export const SPECIAL_ROW_INDEX = '__index';
+
 const VALID_IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const RESERVED_IDENTIFIERS = new Set([
   'qr',
   'svg',
-  '$row',
-  '$sourceRow',
   'break',
   'case',
   'catch',
@@ -120,6 +121,13 @@ export function parseWorkbook(
     if (!VALID_IDENTIFIER_RE.test(rawId)) {
       throw new Error(
         `Invalid identifier "${rawId}" in column ${colIdx + 1}. Identifiers must be valid JavaScript names (letters, digits, _, $).`,
+      );
+    }
+
+    // All identifiers starting with "__" are reserved except "__id"
+    if (rawId.startsWith('__') && rawId !== SPECIAL_ARTBOARD_ID) {
+      throw new Error(
+        `Identifier "${rawId}" in column ${colIdx + 1} is reserved (identifiers starting with "__" are reserved, except "${SPECIAL_ARTBOARD_ID}").`,
       );
     }
 

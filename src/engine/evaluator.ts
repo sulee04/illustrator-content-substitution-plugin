@@ -1,4 +1,5 @@
 import { createPreamble, isSvgValue, type PreambleHelpers } from './preamble';
+import { SPECIAL_ROW_INDEX } from './spreadsheet';
 import type {
   ColumnDef,
   EvaluatedRow,
@@ -7,10 +8,6 @@ import type {
   ParsedSheet,
 } from './types';
 
-/**
- * Strips JS comments and string literals (excluding template interpolation bodies)
- * so identifier scanning does not treat text inside quotes as column dependencies.
- */
 function stripStringsAndComments(source: string): string {
   let out = '';
   let i = 0;
@@ -20,7 +17,6 @@ function stripStringsAndComments(source: string): string {
     const ch = source[i];
     const next = source[i + 1];
 
-    // Single-line comment
     if (ch === '/' && next === '/') {
       i += 2;
       while (i < len && source[i] !== '\n') i++;
@@ -28,7 +24,6 @@ function stripStringsAndComments(source: string): string {
       continue;
     }
 
-    // Multi-line comment
     if (ch === '/' && next === '*') {
       i += 2;
       while (i < len && !(source[i] === '*' && source[i + 1] === '/')) i++;
@@ -37,7 +32,6 @@ function stripStringsAndComments(source: string): string {
       continue;
     }
 
-    // Single or double quoted string
     if (ch === "'" || ch === '"') {
       const quote = ch;
       i++;
@@ -56,7 +50,6 @@ function stripStringsAndComments(source: string): string {
       continue;
     }
 
-    // Template literal: keep `${ ... }` expressions visible, strip static parts
     if (ch === '`') {
       i++;
       out += ' ';
@@ -94,10 +87,6 @@ function stripStringsAndComments(source: string): string {
   return out;
 }
 
-/**
- * Finds identifiers from `knownIds` referenced as standalone variables in `expr`
- * (ignoring property accesses like `obj.foo` and object keys like `{ foo: 1 }`).
- */
 export function extractReferencedColumns(
   expr: string,
   knownIds: Set<string>,
@@ -111,13 +100,10 @@ export function extractReferencedColumns(
     const token = match[0];
     if (!knownIds.has(token)) continue;
 
-    // Ignore property access like `.token`
-    const prevIdx = match.index - 1;
-    let p = prevIdx;
+    let p = match.index - 1;
     while (p >= 0 && /\s/.test(cleaned[p])) p--;
     if (p >= 0 && cleaned[p] === '.') continue;
 
-    // Ignore object literal keys like `{ token: value }` (but not ternary `cond ? token : other`)
     let n = match.index + token.length;
     while (n < cleaned.length && /\s/.test(cleaned[n])) n++;
     if (cleaned[n] === ':' && (p < 0 || cleaned[p] === '{' || cleaned[p] === ',')) {
@@ -130,10 +116,6 @@ export function extractReferencedColumns(
   return Array.from(refs);
 }
 
-/**
- * Topologically sorts expression columns so dependencies are evaluated first.
- * Throws an Error describing the cycle if a circular dependency exists.
- */
 export function resolveEvaluationOrder(columns: ColumnDef[]): string[] {
   const exprCols = columns.filter((c) => c.kind === 'expression');
   const exprIds = new Set(exprCols.map((c) => c.id));
@@ -184,9 +166,18 @@ function normalizeValue(raw: unknown): EvaluatedValue {
   return String(raw);
 }
 
+export interface EvaluateOptions {
+  preamble?: Partial<PreambleHelpers>;
+  onProgress?: (done: number, total: number) => void;
+}
+
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 export async function evaluateSheet(
   sheet: ParsedSheet,
-  customPreamble?: Partial<PreambleHelpers>,
+  options?: EvaluateOptions,
 ): Promise<EvaluationResult> {
   const fatalErrors: string[] = [];
   let evaluationOrder: string[] = [];
@@ -204,15 +195,13 @@ export async function evaluateSheet(
     };
   }
 
-  const preamble = { ...createPreamble(), ...customPreamble };
+  const preamble = { ...createPreamble(), ...options?.preamble };
   const colById = new Map(sheet.columns.map((c) => [c.id, c]));
 
-  // Pre-compile expression functions once for speed & early syntax error detection
   const paramNames = [
     'qr',
     'svg',
-    '$row',
-    '$sourceRow',
+    SPECIAL_ROW_INDEX,
     ...sheet.columns.map((c) => c.id),
   ];
 
@@ -244,27 +233,25 @@ export async function evaluateSheet(
 
   const evaluatedRows: EvaluatedRow[] = [];
   let hasErrors = false;
+  const total = sheet.rows.length;
 
-  for (let rowIndex = 0; rowIndex < sheet.rows.length; rowIndex++) {
+  for (let rowIndex = 0; rowIndex < total; rowIndex++) {
     const row = sheet.rows[rowIndex];
     const values: Record<string, EvaluatedValue> = {};
     const errors: Record<string, string> = {};
 
-    // Seed data column values
     for (const col of sheet.columns) {
       if (col.kind === 'data') {
         values[col.id] = row.data[col.id] ?? '';
       }
     }
 
-    // Evaluate expression columns in topological order
     for (const colId of evaluationOrder) {
       const fn = compiledExprs.get(colId)!;
       const args = [
         preamble.qr,
         preamble.svg,
         rowIndex + 1,
-        row.sourceRowNumber,
         ...sheet.columns.map((c) => values[c.id]),
       ];
 
@@ -284,6 +271,11 @@ export async function evaluateSheet(
       values,
       errors,
     });
+
+    if (options?.onProgress) {
+      options.onProgress(rowIndex + 1, total);
+      await yieldToEventLoop();
+    }
   }
 
   return {
