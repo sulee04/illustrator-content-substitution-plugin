@@ -30,9 +30,9 @@ npm run build
 ## Installation
 
 ### End-User (`.zxp` via Anastasiy's Extension Manager)
-1. Package a signed `.zxp`:
+1. Build and package a signed `.zxp`:
    ```bash
-   ./scripts/package-zxp.sh
+   npm run package
    ```
 2. Drag `release/content-substitution.zxp` into [Anastasiy's Extension Manager](https://install.anastasiy.com/).
 3. Restart Adobe Illustrator and open **Window → Extensions (legacy) → Content Substitution**.
