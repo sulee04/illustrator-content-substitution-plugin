@@ -1,19 +1,37 @@
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+
 :root {
-  --bg: #1e1e1e;
-  --surface: #252525;
-  --surface-sub: #1b1b1b;
-  --line: #3a3a3a;
-  --line-strong: #525252;
-  --text: #e5e5e5;
-  --text-muted: #8c8c8c;
-  --accent: #e5e5e5;
-  --accent-text: #141414;
-  --warn-line: #8c7026;
-  --warn-text: #e6c66a;
-  --err-line: #9e3a3f;
-  --err-text: #f28b8f;
-  --ok-line: #3b7d62;
-  --ok-text: #7ed4b0;
+  /* Tailwind CSS Stone palette */
+  --stone-50: #fafaf9;
+  --stone-100: #f5f5f4;
+  --stone-200: #e7e5e4;
+  --stone-300: #d6d3d1;
+  --stone-400: #a8a29e;
+  --stone-500: #78716c;
+  --stone-600: #57534e;
+  --stone-700: #44403c;
+  --stone-800: #292524;
+  --stone-900: #1c1917;
+  --stone-950: #0c0a09;
+
+  --bg: var(--stone-900);
+  --surface: var(--stone-800);
+  --surface-sub: var(--stone-900);
+  --hover: var(--stone-700);
+  --line: var(--stone-700);
+  --line-strong: var(--stone-500);
+  --text: var(--stone-100);
+  --text-muted: var(--stone-400);
+  --accent: var(--stone-100);
+  --accent-hover: var(--stone-50);
+  --accent-text: var(--stone-950);
+  --warn-line: #a18033;
+  --warn-text: #ebd082;
+  --err-line: #b04650;
+  --err-text: #f39ca3;
+  --ok-line: #438c6f;
+  --ok-text: #8cdbb9;
+  --sans: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -27,7 +45,7 @@ body {
   padding: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--sans);
   font-size: 11px;
   line-height: 1.4;
 }
@@ -132,7 +150,7 @@ body {
 .progress-track {
   width: 100%;
   height: 4px;
-  background: #2f2f2f;
+  background: var(--stone-800);
   border: 1px solid var(--line);
   overflow: hidden;
 }
@@ -205,7 +223,7 @@ body {
 }
 
 .btn:hover:not(:disabled) {
-  background: #333333;
+  background: var(--hover);
 }
 
 .btn:disabled {
@@ -221,7 +239,7 @@ body {
 }
 
 .btn-inline:hover:not(:disabled) {
-  background: #333333;
+  background: var(--hover);
 }
 
 /* 4. Action grid: Refresh | Substitute */
@@ -250,7 +268,7 @@ body {
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #ffffff;
+  background: var(--accent-hover);
 }
 
 /* 5 & 6. Collapsible sections */
@@ -270,7 +288,7 @@ body {
 }
 
 .collapsible-summary:hover {
-  background: #2c2c2c;
+  background: var(--hover);
 }
 
 .summary-left,
@@ -332,9 +350,13 @@ select {
   border: 1px solid var(--line);
   border-radius: 0;
   padding: 4px 6px;
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: 11px;
   width: 100%;
+}
+
+input[type='number'] {
+  font-family: var(--mono);
 }
 
 input[type='number']:focus,
