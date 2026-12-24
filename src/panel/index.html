@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Content Substitution</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <header class="header">
+        <div class="header-title">
+          <h1>Content Substitution</h1>
+          <span id="env-badge" class="badge badge-muted">Connecting...</span>
+        </div>
+        <button id="btn-refresh-doc" class="btn btn-secondary btn-sm" title="Rescan active artboard">
+          Refresh
+        </button>
+      </header>
+
+      <!-- Document Status -->
+      <section class="card" id="doc-section">
+        <div class="section-row">
+          <span class="label">Document</span>
+          <span id="doc-name" class="value muted">—</span>
+        </div>
+        <div class="section-row">
+          <span class="label">Active Artboard</span>
+          <span id="artboard-name" class="value muted">—</span>
+        </div>
+        <div class="section-row placeholders-row">
+          <span class="label">Detected &lt;{...}&gt;</span>
+          <div id="detected-placeholders" class="chip-list">
+            <span class="muted">None</span>
+          </div>
+        </div>
+        <div id="doc-error" class="alert alert-warn hidden"></div>
+      </section>
+
+      <!-- Spreadsheet Input -->
+      <section class="card">
+        <div class="card-header">
+          <h2>1. Spreadsheet</h2>
+          <button id="btn-sample-csv" class="btn-link" type="button">Load Sample Data</button>
+        </div>
+
+        <div class="file-row">
+          <input id="file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+          <button id="btn-choose-file" class="btn btn-primary" type="button">
+            Choose .xlsx / .csv
+          </button>
+          <span id="file-name" class="file-name muted">No file selected</span>
+        </div>
+
+        <div id="sheet-picker-row" class="form-row hidden">
+          <label for="sheet-select">Sheet</label>
+          <select id="sheet-select"></select>
+        </div>
+
+        <div id="parse-error" class="alert alert-error hidden"></div>
+        <div id="eval-errors" class="alert alert-error hidden"></div>
+      </section>
+
+      <!-- Preview Table -->
+      <section class="card hidden" id="preview-section">
+        <div class="card-header">
+          <h2>2. Preview (<span id="row-count">0</span> rows)</h2>
+          <span id="match-summary" class="muted small"></span>
+        </div>
+        <div class="table-wrap">
+          <table id="preview-table">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Layout Options -->
+      <section class="card">
+        <div class="card-header">
+          <h2>3. Artboard Layout</h2>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="layout-mode">Arrangement</label>
+            <select id="layout-mode">
+              <option value="grid-row">Grid by Row</option>
+              <option value="grid-col">Grid by Column</option>
+              <option value="single-row">Single Row</option>
+              <option value="single-col">Single Column</option>
+            </select>
+          </div>
+
+          <div class="form-field" id="layout-count-field">
+            <label for="layout-count" id="layout-count-label">Columns</label>
+            <input id="layout-count" type="number" min="1" max="100" value="4" />
+          </div>
+
+          <div class="form-field">
+            <label for="spacing-x">Horizontal Gap (pt)</label>
+            <input id="spacing-x" type="number" min="0" step="1" value="20" />
+          </div>
+
+          <div class="form-field">
+            <label for="spacing-y">Vertical Gap (pt)</label>
+            <input id="spacing-y" type="number" min="0" step="1" value="20" />
+          </div>
+
+          <div class="form-field form-field-full">
+            <label for="artboard-name-col">Artboard Name From Column</label>
+            <select id="artboard-name-col">
+              <option value="">Default (Row 1, Row 2, ...)</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="keep-template" type="checkbox" checked />
+          <span>Keep original template artboard</span>
+        </label>
+      </section>
+
+      <!-- Run Action -->
+      <footer class="footer">
+        <button id="btn-generate" class="btn btn-primary btn-block" type="button" disabled>
+          Generate Artboards
+        </button>
+        <div id="run-status" class="alert hidden"></div>
+      </footer>
+    </div>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
