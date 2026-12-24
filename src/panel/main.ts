@@ -1,6 +1,6 @@
 import { evaluateSheet } from '../engine/evaluator';
 import { isSvgValue } from '../engine/preamble';
-import { parseWorkbook, SPECIAL_ARTBOARD_ID } from '../engine/spreadsheet';
+import { parseWorkbook } from '../engine/spreadsheet';
 import type {
   ActiveDocumentInfo,
   EvaluationResult,
@@ -194,46 +194,8 @@ function renderPreview() {
 
   for (const col of currentSheet.columns) {
     const th = document.createElement('th');
-    const wrap = document.createElement('div');
-    wrap.className = 'col-header';
-
-    const idSpan = document.createElement('span');
-    idSpan.className = 'col-id';
-    idSpan.textContent = col.id;
-    wrap.appendChild(idSpan);
-
-    const meta = document.createElement('div');
-    meta.className = 'col-meta';
-
-    const kindTag = document.createElement('span');
-    kindTag.className = 'col-tag';
-    kindTag.textContent = col.kind === 'data' ? t('badgeData') : t('badgeExpr');
-    meta.appendChild(kindTag);
-
-    if (col.id === SPECIAL_ARTBOARD_ID) {
-      const idTag = document.createElement('span');
-      idTag.className = 'col-tag';
-      idTag.textContent = t('badgeArtboardId');
-      meta.appendChild(idTag);
-    }
-
-    if (detectedSet.has(col.id)) {
-      const matchTag = document.createElement('span');
-      matchTag.className = 'col-tag col-tag-match';
-      matchTag.textContent = t('badgeMatched');
-      meta.appendChild(matchTag);
-    }
-    wrap.appendChild(meta);
-
-    if (col.kind === 'expression' && col.expression) {
-      const exprSpan = document.createElement('span');
-      exprSpan.className = 'col-expr';
-      exprSpan.title = col.expression;
-      exprSpan.textContent = col.expression;
-      wrap.appendChild(exprSpan);
-    }
-
-    th.appendChild(wrap);
+    th.className = 'col-id';
+    th.textContent = col.id;
     headerTr.appendChild(th);
   }
   thead.appendChild(headerTr);

@@ -89,6 +89,28 @@ body {
 .kv-val {
   padding: 6px 8px;
   word-break: break-word;
+  min-width: 0;
+}
+
+.kv-val-source {
+  padding: 0 0 0 8px;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kv-val-source .file-name {
+  align-self: center;
+  min-width: 0;
+}
+
+.kv-val-select {
+  padding: 2px 4px;
+}
+
+.kv-val-select select {
+  padding: 3px 6px;
 }
 
 /* 2. Status & Progress */
@@ -152,7 +174,6 @@ body {
   color: var(--ok-text);
 }
 
-/* 3. Spreadsheet header & inline choose button */
 .section-title {
   font-size: 10px;
   font-weight: 600;
@@ -161,49 +182,11 @@ body {
   color: var(--text);
 }
 
-.inline-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 0 0 8px;
-  min-height: 28px;
-  border-bottom: 1px solid var(--line);
-}
-
-.meta-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
-  background: var(--surface-sub);
-}
-
 .file-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11px;
-}
-
-.sheet-picker {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.sheet-picker label {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-}
-
-.sheet-picker select {
-  width: auto;
-  min-width: 80px;
-  padding: 2px 4px;
 }
 
 /* Buttons */
@@ -230,14 +213,14 @@ body {
   cursor: not-allowed;
 }
 
-.btn-outline {
+.btn-inline {
   border-left: 1px solid var(--line);
-  height: 28px;
   padding: 0 10px;
   background: var(--surface-sub);
+  flex-shrink: 0;
 }
 
-.btn-outline:hover:not(:disabled) {
+.btn-inline:hover:not(:disabled) {
   background: #333333;
 }
 
@@ -412,45 +395,9 @@ th {
   z-index: 1;
 }
 
-.col-header {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
 .col-id {
   font-family: var(--mono);
   font-weight: 600;
-}
-
-.col-meta {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  font-family: var(--mono);
-  font-size: 9px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-
-.col-tag {
-  border: 1px solid var(--line);
-  padding: 0 3px;
-}
-
-.col-tag-match {
-  border-color: var(--ok-line);
-  color: var(--ok-text);
-}
-
-.col-expr {
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--text-muted);
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .svg-thumb {
