@@ -4,9 +4,11 @@ import type { ColumnDef, ParsedSheet } from './types';
 export const SPECIAL_ARTBOARD_ID = '__id';
 export const SPECIAL_ROW_INDEX = '__index';
 export const TOP_MARGIN_ROWS = 5;
+export const LEFT_MARGIN_COLS = 1;
 export const HEADER_ROW_INDEX = TOP_MARGIN_ROWS; // 0-based index 5 = Row 6
 export const DIRECTIVE_ROW_INDEX = TOP_MARGIN_ROWS + 1; // 0-based index 6 = Row 7
 export const DATA_START_ROW_INDEX = TOP_MARGIN_ROWS + 2; // 0-based index 7 = Row 8
+export const DATA_START_COL_INDEX = LEFT_MARGIN_COLS; // 0-based index 1 = Column B
 
 const VALID_IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const RESERVED_IDENTIFIERS = new Set([
@@ -127,7 +129,7 @@ export function parseWorkbook(
   const seenIds = new Set<string>();
   const warnings: string[] = [];
 
-  for (let colIdx = 0; colIdx < maxCols; colIdx++) {
+  for (let colIdx = DATA_START_COL_INDEX; colIdx < maxCols; colIdx++) {
     const rawId = cellToString(headerRow[colIdx]).trim();
     if (!rawId) {
       const directiveText = cellToString(directiveRow[colIdx]).trim();
