@@ -13,6 +13,7 @@
     "package": "PLUGIN_LANG=ko npm run build && node scripts/package-zxp.mjs",
     "package:en": "PLUGIN_LANG=en npm run build && node scripts/package-zxp.mjs",
     "package:ko": "PLUGIN_LANG=ko npm run build && node scripts/package-zxp.mjs",
+    "version": "node scripts/sync-version.mjs && git add CSXS/manifest.xml",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"

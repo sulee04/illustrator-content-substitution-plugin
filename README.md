@@ -40,3 +40,15 @@ Language is selected at build time via `PLUGIN_LANG=en|ko`.
 - **macOS**: `./scripts/install-mac.sh`
 - **Windows**: `.\scripts\install-win.ps1`
 - Restart Adobe Illustrator and open **Window → Extensions → Content Substitution**.
+
+## Versioning & Releases
+
+Bump versions with `npm version`:
+
+```bash
+npm version patch   # 1.0.0 -> 1.0.1
+npm version minor   # 1.0.0 -> 1.1.0
+npm version major   # 1.0.0 -> 2.0.0
+```
+
+This automatically syncs `CSXS/manifest.xml` (`ExtensionBundleVersion` and `<Extension Version>`), commits both files, and creates the `vX.Y.Z` git tag. Then run `npm run package` to build `release/content-substitution-vX.Y.Z-ko.zxp`.
