@@ -1,6 +1,6 @@
 import { evaluateSheet } from '../engine/evaluator';
 import { isSvgValue } from '../engine/preamble';
-import { parseWorkbook } from '../engine/spreadsheet';
+import { parseWorkbook, SPECIAL_ARTBOARD_ID } from '../engine/spreadsheet';
 import type {
   ActiveDocumentInfo,
   EvaluationResult,
@@ -8,6 +8,7 @@ import type {
   LayoutOptions,
   ParsedSheet,
 } from '../engine/types';
+import { currentLang, t, type MessageKey } from '../i18n';
 import {
   getActiveDocumentInfo,
   isCepEnvironment,
@@ -15,26 +16,28 @@ import {
 } from './bridge';
 
 // DOM Elements
-const envBadge = document.getElementById('env-badge') as HTMLSpanElement;
-const btnRefreshDoc = document.getElementById('btn-refresh-doc') as HTMLButtonElement;
 const docNameEl = document.getElementById('doc-name') as HTMLSpanElement;
 const artboardNameEl = document.getElementById('artboard-name') as HTMLSpanElement;
-const detectedPlaceholdersEl = document.getElementById('detected-placeholders') as HTMLDivElement;
+const detectedPlaceholdersEl = document.getElementById('detected-placeholders') as HTMLSpanElement;
 const docErrorEl = document.getElementById('doc-error') as HTMLDivElement;
+
+const statusSection = document.getElementById('status-section') as HTMLElement;
+const progressWrap = document.getElementById('progress-wrap') as HTMLDivElement;
+const progressLabelEl = document.getElementById('progress-label') as HTMLSpanElement;
+const progressPctEl = document.getElementById('progress-pct') as HTMLSpanElement;
+const progressFillEl = document.getElementById('progress-fill') as HTMLDivElement;
+const runStatusEl = document.getElementById('run-status') as HTMLDivElement;
 
 const fileInput = document.getElementById('file-input') as HTMLInputElement;
 const btnChooseFile = document.getElementById('btn-choose-file') as HTMLButtonElement;
-const btnSampleCsv = document.getElementById('btn-sample-csv') as HTMLButtonElement;
 const fileNameEl = document.getElementById('file-name') as HTMLSpanElement;
 const sheetPickerRow = document.getElementById('sheet-picker-row') as HTMLDivElement;
 const sheetSelect = document.getElementById('sheet-select') as HTMLSelectElement;
 const parseErrorEl = document.getElementById('parse-error') as HTMLDivElement;
 const evalErrorsEl = document.getElementById('eval-errors') as HTMLDivElement;
 
-const previewSection = document.getElementById('preview-section') as HTMLElement;
-const rowCountEl = document.getElementById('row-count') as HTMLSpanElement;
-const matchSummaryEl = document.getElementById('match-summary') as HTMLSpanElement;
-const previewTable = document.getElementById('preview-table') as HTMLTableElement;
+const btnRefreshDoc = document.getElementById('btn-refresh-doc') as HTMLButtonElement;
+const btnSubstitute = document.getElementById('btn-substitute') as HTMLButtonElement;
 
 const layoutModeEl = document.getElementById('layout-mode') as HTMLSelectElement;
 const layoutCountField = document.getElementById('layout-count-field') as HTMLDivElement;
@@ -42,11 +45,12 @@ const layoutCountLabel = document.getElementById('layout-count-label') as HTMLLa
 const layoutCountEl = document.getElementById('layout-count') as HTMLInputElement;
 const spacingXEl = document.getElementById('spacing-x') as HTMLInputElement;
 const spacingYEl = document.getElementById('spacing-y') as HTMLInputElement;
-const artboardNameColEl = document.getElementById('artboard-name-col') as HTMLSelectElement;
 const keepTemplateEl = document.getElementById('keep-template') as HTMLInputElement;
 
-const btnGenerate = document.getElementById('btn-generate') as HTMLButtonElement;
-const runStatusEl = document.getElementById('run-status') as HTMLDivElement;
+const previewSection = document.getElementById('preview-section') as HTMLDetailsElement;
+const rowCountEl = document.getElementById('row-count') as HTMLSpanElement;
+const matchSummaryEl = document.getElementById('match-summary') as HTMLSpanElement;
+const previewTable = document.getElementById('preview-table') as HTMLTableElement;
 
 // State
 let currentFileBuffer: ArrayBuffer | null = null;
@@ -54,27 +58,72 @@ let currentFileName = '';
 let currentSheet: ParsedSheet | null = null;
 let currentEval: EvaluationResult | null = null;
 let currentDocInfo: ActiveDocumentInfo = { ok: false, detectedPlaceholders: [] };
-let isRunning = false;
+let isBusy = false;
 
-function showAlert(el: HTMLElement, message: string, variant?: 'warn' | 'error' | 'ok') {
-  el.textContent = message;
-  el.classList.remove('hidden', 'alert-warn', 'alert-error', 'alert-ok');
-  if (variant) el.classList.add(`alert-${variant}`);
+function applyI18n() {
+  document.documentElement.lang = currentLang;
+  document.title = t('appTitle');
+  const nodes = document.querySelectorAll<HTMLElement>('[data-i18n]');
+  for (const node of nodes) {
+    const key = node.dataset.i18n as MessageKey | undefined;
+    if (key) {
+      node.textContent = t(key);
+    }
+  }
 }
 
-function hideAlert(el: HTMLElement) {
+function showNotice(el: HTMLElement, message: string, variant: 'warn' | 'error' | 'ok') {
+  el.textContent = message;
+  el.classList.remove('hidden', 'notice-warn', 'notice-error', 'notice-ok');
+  el.classList.add(`notice-${variant}`);
+}
+
+function hideNotice(el: HTMLElement) {
   el.textContent = '';
   el.classList.add('hidden');
 }
 
-function updateGenerateButton() {
+function updateStatusSectionVisibility() {
+  const hasProgress = !progressWrap.classList.contains('hidden');
+  const hasStatus = !runStatusEl.classList.contains('hidden');
+  statusSection.classList.toggle('hidden', !hasProgress && !hasStatus);
+}
+
+function setProgress(label: string, done: number, total: number) {
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  progressLabelEl.textContent = label;
+  progressPctEl.textContent = `${pct}%`;
+  progressFillEl.style.width = `${pct}%`;
+  progressWrap.classList.remove('hidden');
+  updateStatusSectionVisibility();
+}
+
+function clearProgress() {
+  progressWrap.classList.add('hidden');
+  progressFillEl.style.width = '0%';
+  updateStatusSectionVisibility();
+}
+
+function showRunStatus(message: string, variant: 'warn' | 'error' | 'ok') {
+  showNotice(runStatusEl, message, variant);
+  updateStatusSectionVisibility();
+}
+
+function hideRunStatus() {
+  hideNotice(runStatusEl);
+  updateStatusSectionVisibility();
+}
+
+function updateControls() {
   const ready =
-    !isRunning &&
+    !isBusy &&
     currentEval !== null &&
     !currentEval.hasErrors &&
     currentEval.rows.length > 0 &&
     (currentDocInfo.ok || !isCepEnvironment());
-  btnGenerate.disabled = !ready;
+  btnSubstitute.disabled = !ready;
+  btnRefreshDoc.disabled = isBusy;
+  btnChooseFile.disabled = isBusy;
 }
 
 async function refreshDocumentInfo() {
@@ -84,46 +133,31 @@ async function refreshDocumentInfo() {
     docNameEl.classList.remove('muted');
     artboardNameEl.textContent = currentDocInfo.activeArtboardName ?? '—';
     artboardNameEl.classList.remove('muted');
-    hideAlert(docErrorEl);
+    hideNotice(docErrorEl);
 
-    detectedPlaceholdersEl.innerHTML = '';
     if (currentDocInfo.detectedPlaceholders.length === 0) {
-      detectedPlaceholdersEl.innerHTML = '<span class="muted">None found on active artboard</span>';
+      detectedPlaceholdersEl.textContent = t('noneFound');
+      detectedPlaceholdersEl.classList.add('muted');
     } else {
-      for (const id of currentDocInfo.detectedPlaceholders) {
-        const chip = document.createElement('span');
-        chip.className = 'chip';
-        chip.textContent = `<{${id}}>`;
-        detectedPlaceholdersEl.appendChild(chip);
-      }
+      detectedPlaceholdersEl.textContent = currentDocInfo.detectedPlaceholders
+        .map((id) => `<{${id}}>`)
+        .join(', ');
+      detectedPlaceholdersEl.classList.remove('muted');
     }
   } else {
     docNameEl.textContent = '—';
     docNameEl.classList.add('muted');
     artboardNameEl.textContent = '—';
     artboardNameEl.classList.add('muted');
-    detectedPlaceholdersEl.innerHTML = '<span class="muted">—</span>';
+    detectedPlaceholdersEl.textContent = '—';
+    detectedPlaceholdersEl.classList.add('muted');
     if (currentDocInfo.error) {
-      showAlert(docErrorEl, currentDocInfo.error, 'warn');
+      showNotice(docErrorEl, currentDocInfo.error, 'warn');
     }
   }
 
   renderPreview();
-  updateGenerateButton();
-}
-
-function populateArtboardNameColumns(sheet: ParsedSheet) {
-  const previous = artboardNameColEl.value;
-  artboardNameColEl.innerHTML = '<option value="">Default (Row 1, Row 2, ...)</option>';
-  for (const col of sheet.columns) {
-    const opt = document.createElement('option');
-    opt.value = col.id;
-    opt.textContent = col.id;
-    artboardNameColEl.appendChild(opt);
-  }
-  if (sheet.columns.some((c) => c.id === previous)) {
-    artboardNameColEl.value = previous;
-  }
+  updateControls();
 }
 
 function renderPreview() {
@@ -133,14 +167,19 @@ function renderPreview() {
   }
 
   previewSection.classList.remove('hidden');
-  rowCountEl.textContent = String(currentEval.rows.length);
+  rowCountEl.textContent = t('rowCountSuffix', { count: currentEval.rows.length });
 
   const detectedSet = new Set(currentDocInfo.detectedPlaceholders);
   const matchedCols = currentSheet.columns.filter((c) => detectedSet.has(c.id));
   if (currentDocInfo.ok) {
-    matchSummaryEl.textContent = `${matchedCols.length}/${currentSheet.columns.length} matched on artboard`;
+    matchSummaryEl.textContent = t('matchedSummary', {
+      matched: matchedCols.length,
+      total: currentSheet.columns.length,
+    });
   } else {
-    matchSummaryEl.textContent = `${currentSheet.columns.length} columns`;
+    matchSummaryEl.textContent = t('columnCountSummary', {
+      count: currentSheet.columns.length,
+    });
   }
 
   const thead = previewTable.querySelector('thead')!;
@@ -166,16 +205,23 @@ function renderPreview() {
     const meta = document.createElement('div');
     meta.className = 'col-meta';
 
-    const kindBadge = document.createElement('span');
-    kindBadge.className = `badge ${col.kind === 'data' ? 'badge-data' : 'badge-expr'}`;
-    kindBadge.textContent = col.kind === 'data' ? '@data' : 'expr';
-    meta.appendChild(kindBadge);
+    const kindTag = document.createElement('span');
+    kindTag.className = 'col-tag';
+    kindTag.textContent = col.kind === 'data' ? t('badgeData') : t('badgeExpr');
+    meta.appendChild(kindTag);
+
+    if (col.id === SPECIAL_ARTBOARD_ID) {
+      const idTag = document.createElement('span');
+      idTag.className = 'col-tag';
+      idTag.textContent = t('badgeArtboardId');
+      meta.appendChild(idTag);
+    }
 
     if (detectedSet.has(col.id)) {
-      const matchBadge = document.createElement('span');
-      matchBadge.className = 'badge badge-ok';
-      matchBadge.textContent = 'matched';
-      meta.appendChild(matchBadge);
+      const matchTag = document.createElement('span');
+      matchTag.className = 'col-tag col-tag-match';
+      matchTag.textContent = t('badgeMatched');
+      meta.appendChild(matchTag);
     }
     wrap.appendChild(meta);
 
@@ -198,7 +244,7 @@ function renderPreview() {
   for (const row of rowsToShow) {
     const tr = document.createElement('tr');
     const idxTd = document.createElement('td');
-    idxTd.className = 'muted';
+    idxTd.className = 'muted mono';
     idxTd.textContent = String(row.rowIndex + 1);
     tr.appendChild(idxTd);
 
@@ -213,7 +259,7 @@ function renderPreview() {
         if (isSvgValue(val)) {
           const thumb = document.createElement('div');
           thumb.className = 'svg-thumb';
-          thumb.title = 'SVG output';
+          thumb.title = t('svgTitle');
           thumb.innerHTML = val.content;
           td.appendChild(thumb);
         } else {
@@ -230,8 +276,8 @@ function renderPreview() {
     const moreTr = document.createElement('tr');
     const moreTd = document.createElement('td');
     moreTd.colSpan = currentSheet.columns.length + 1;
-    moreTd.className = 'muted';
-    moreTd.textContent = `...and ${currentEval.rows.length - previewLimit} more rows`;
+    moreTd.className = 'muted mono';
+    moreTd.textContent = t('moreRows', { count: currentEval.rows.length - previewLimit });
     moreTr.appendChild(moreTd);
     tbody.appendChild(moreTr);
   }
@@ -239,22 +285,21 @@ function renderPreview() {
 
 async function processLoadedBuffer(requestedSheetName?: string) {
   if (!currentFileBuffer) return;
-  hideAlert(parseErrorEl);
-  hideAlert(evalErrorsEl);
-  hideAlert(runStatusEl);
+  hideNotice(parseErrorEl);
+  hideNotice(evalErrorsEl);
+  hideRunStatus();
 
   try {
     currentSheet = parseWorkbook(currentFileBuffer, currentFileName, requestedSheetName);
   } catch (err) {
     currentSheet = null;
     currentEval = null;
-    showAlert(parseErrorEl, err instanceof Error ? err.message : String(err), 'error');
+    showNotice(parseErrorEl, err instanceof Error ? err.message : String(err), 'error');
     renderPreview();
-    updateGenerateButton();
+    updateControls();
     return;
   }
 
-  // Sheet picker for multi-sheet workbooks
   if (currentSheet.sheetNames.length > 1) {
     sheetPickerRow.classList.remove('hidden');
     sheetSelect.innerHTML = '';
@@ -269,12 +314,24 @@ async function processLoadedBuffer(requestedSheetName?: string) {
     sheetPickerRow.classList.add('hidden');
   }
 
-  populateArtboardNameColumns(currentSheet);
+  isBusy = true;
+  updateControls();
+  const totalRows = currentSheet.rows.length;
+  setProgress(t('progressEvaluating', { done: 0, total: totalRows }), 0, totalRows);
 
-  currentEval = await evaluateSheet(currentSheet);
+  try {
+    currentEval = await evaluateSheet(currentSheet, {
+      onProgress: (done, total) => {
+        setProgress(t('progressEvaluating', { done, total }), done, total);
+      },
+    });
+  } finally {
+    isBusy = false;
+    clearProgress();
+  }
 
   if (currentEval.fatalErrors.length > 0) {
-    showAlert(evalErrorsEl, currentEval.fatalErrors.join('\n'), 'error');
+    showNotice(evalErrorsEl, currentEval.fatalErrors.join('\n'), 'error');
   } else if (currentEval.hasErrors) {
     const errLines: string[] = [];
     for (const row of currentEval.rows) {
@@ -282,15 +339,15 @@ async function processLoadedBuffer(requestedSheetName?: string) {
         errLines.push(`Row ${row.rowIndex + 1} (${colId}): ${msg}`);
       }
     }
-    showAlert(
+    showNotice(
       evalErrorsEl,
-      `${errLines.length} expression error(s) found. Fix before generating:\n${errLines.slice(0, 5).join('\n')}`,
+      `${t('errExprErrorsHeader', { count: errLines.length })}\n${errLines.slice(0, 5).join('\n')}`,
       'error',
     );
   }
 
   renderPreview();
-  updateGenerateButton();
+  updateControls();
 }
 
 function getLayoutOptions(): LayoutOptions {
@@ -300,7 +357,6 @@ function getLayoutOptions(): LayoutOptions {
     spacingX: Math.max(0, parseFloat(spacingXEl.value) || 0),
     spacingY: Math.max(0, parseFloat(spacingYEl.value) || 0),
     keepTemplate: keepTemplateEl.checked,
-    artboardNameColumn: artboardNameColEl.value,
   };
 }
 
@@ -308,10 +364,10 @@ function updateLayoutFieldVisibility() {
   const mode = layoutModeEl.value as LayoutMode;
   if (mode === 'grid-row') {
     layoutCountField.classList.remove('hidden');
-    layoutCountLabel.textContent = 'Columns';
+    layoutCountLabel.textContent = t('labelColumns');
   } else if (mode === 'grid-col') {
     layoutCountField.classList.remove('hidden');
-    layoutCountLabel.textContent = 'Rows';
+    layoutCountLabel.textContent = t('labelRows');
   } else {
     layoutCountField.classList.add('hidden');
   }
@@ -337,64 +393,56 @@ fileInput.addEventListener('change', async () => {
   await processLoadedBuffer();
 });
 
-btnSampleCsv.addEventListener('click', async () => {
-  const sampleCsv = [
-    'name,slug,url,qr_code,badge_label',
-    '@data,@data,`https://example.com/u/${slug}`,"qr(url, { dotsOptions: { type: \'rounded\', color: \'#111111\' }, backgroundOptions: { color: \'#ffffff\' } })",`${name.toUpperCase()} (#${$row})`',
-    'Alice Kim,alice-kim,,,',
-    'Bob Park,bob-park,,,',
-    'Charlie Lee,charlie-lee,,,',
-  ].join('\n');
-
-  currentFileName = 'sample.csv';
-  fileNameEl.textContent = 'sample.csv (built-in)';
-  fileNameEl.classList.remove('muted');
-  currentFileBuffer = new TextEncoder().encode(sampleCsv).buffer;
-  await processLoadedBuffer();
-});
-
 sheetSelect.addEventListener('change', () => {
   void processLoadedBuffer(sheetSelect.value);
 });
 
 layoutModeEl.addEventListener('change', updateLayoutFieldVisibility);
 
-btnGenerate.addEventListener('click', async () => {
-  if (!currentEval || currentEval.hasErrors) return;
+btnSubstitute.addEventListener('click', async () => {
+  if (!currentEval || currentEval.hasErrors || isBusy) return;
 
-  isRunning = true;
-  btnGenerate.textContent = 'Generating...';
-  updateGenerateButton();
-  hideAlert(runStatusEl);
+  isBusy = true;
+  btnSubstitute.textContent = t('btnSubstituting');
+  updateControls();
+  hideRunStatus();
+
+  const total = currentEval.rows.length;
+  setProgress(t('progressSubstituting', { done: 0, total }), 0, total);
 
   try {
     const layout = getLayoutOptions();
-    const res = await runSubstitutionsInIllustrator(currentEval, layout);
+    const res = await runSubstitutionsInIllustrator(currentEval, layout, {
+      onProgress: (done, count) => {
+        setProgress(t('progressSubstituting', { done, total: count }), done, count);
+      },
+      onFinalizing: () => {
+        setProgress(t('progressFinalizing'), total, total);
+      },
+    });
+
     if (res.ok) {
-      let msg = `Created ${res.createdArtboards} artboard(s) and replaced ${res.replacedCount} placeholder(s).`;
+      let msg = t('statusSuccess', {
+        artboards: res.createdArtboards,
+        replaced: res.replacedCount,
+      });
       if (res.warnings.length > 0) {
-        msg += `\n\nWarnings:\n- ${res.warnings.join('\n- ')}`;
+        msg += `\n${t('statusWarningsHeader')}\n- ${res.warnings.join('\n- ')}`;
       }
-      showAlert(runStatusEl, msg, res.warnings.length > 0 ? 'warn' : 'ok');
+      showRunStatus(msg, res.warnings.length > 0 ? 'warn' : 'ok');
       await refreshDocumentInfo();
     } else {
-      showAlert(runStatusEl, res.error ?? 'Unknown error during generation.', 'error');
+      showRunStatus(res.error ?? t('errUnknown'), 'error');
     }
   } finally {
-    isRunning = false;
-    btnGenerate.textContent = 'Generate Artboards';
-    updateGenerateButton();
+    isBusy = false;
+    btnSubstitute.textContent = t('btnSubstitute');
+    clearProgress();
+    updateControls();
   }
 });
 
 // Init
-if (isCepEnvironment()) {
-  envBadge.textContent = 'Illustrator CEP';
-  envBadge.className = 'badge badge-ok';
-} else {
-  envBadge.textContent = 'Browser Preview';
-  envBadge.className = 'badge badge-muted';
-}
-
+applyI18n();
 updateLayoutFieldVisibility();
 void refreshDocumentInfo();
