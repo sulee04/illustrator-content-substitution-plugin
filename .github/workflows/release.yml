@@ -37,13 +37,14 @@ jobs:
           npm test
 
       - name: Prepare signing certificate (optional secret)
-        if: ${{ secrets.ZXP_CERT_BASE64 != '' }}
         env:
           ZXP_CERT_BASE64: ${{ secrets.ZXP_CERT_BASE64 }}
         run: |
-          mkdir -p release
-          printf '%s' "$ZXP_CERT_BASE64" | base64 --decode > release/cert.p12
-          echo "ZXP_CERT_PATH=$PWD/release/cert.p12" >> "$GITHUB_ENV"
+          if [ -n "$ZXP_CERT_BASE64" ]; then
+            mkdir -p release
+            printf '%s' "$ZXP_CERT_BASE64" | base64 --decode > release/cert.p12
+            echo "ZXP_CERT_PATH=$PWD/release/cert.p12" >> "$GITHUB_ENV"
+          fi
 
       - name: Package Korean ZXP
         env:
