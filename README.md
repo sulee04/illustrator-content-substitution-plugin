@@ -1,54 +1,61 @@
-# Illustrator Content Substitution Plugin
+# 콘텐츠 치환 (Illustrator Content Substitution)
 
-An Adobe Illustrator CEP plugin that reads `.xlsx` spreadsheets, evaluates JavaScript expressions (including styled SVG QR codes via `qr(url, options)`), duplicates the active artboard into a configurable layout, and replaces all objects named `<{identifier}>`.
+엑셀(`.xlsx`) 파일에 정리해 둔 내용을 바탕으로, 어도비 일러스트레이터(Adobe Illustrator)의 **대지(Artboard)를 자동으로 여러 개 복제하고 텍스트와 QR 코드를 한 번에 바꿔 주는** 플러그인입니다.
 
-## Spreadsheet Format
+명함, 행사 네임택, 쿠폰, 초대장처럼 디자인은 같고 이름·번호·QR 코드만 다른 작업물을 수작업 없이 빠르게 만들 수 있습니다.
 
-- **Rows 1–5**: 5 top margin rows reserved for tutorial/instructions (ignored by the parser).
-- **Row 6**: Column identifiers (valid JavaScript names, e.g., `name`, `url`, `qr_code`).
-  - `__id`: Special identifier whose value sets the generated artboard's name.
-  - `__index`: Built-in 1-based row counter (`1, 2, 3, ...`) available inside expressions.
-  - All other identifiers starting with `__` are reserved.
-- **Row 7**:
-  - `@data` (or empty cell) marks a data column.
-  - Any other value is evaluated as a JavaScript expression per row. Expressions may reference data columns, other computed columns (resolved in dependency order), `__index`, `qr(url, options)` (backed by `qr-code-styling`), and `svg(markup)`.
-- **Rows 8+**: Data values (read only for `@data` columns).
+---
 
-## Build & Test
+## 설치 방법
 
-```bash
-npm install
-npm test
-npm run build        # English (default)
-npm run build:ko     # Korean
-```
+별도의 개발 도구나 복잡한 설정이 필요하지 않습니다.
 
-Language is selected at build time via `PLUGIN_LANG=en|ko`.
+1. [이 페이지](https://github.com/sulee04/illustrator-content-substitution-plugin/releases/latest)에서 최신 버전의 한국어 플러그인 파일(`content-substitution-vX.Y.Z-ko.zxp`) 및 예시 엑셀 파일(`sample.xlsx`)을 다운로드합니다.
+2. 어도비 플러그인 관리 도구인 [Anastasiy's Extension Manager](https://install.anastasiy.com/)를 내려받아 설치합니다.
+3. **일러스트레이터를 완전히 종료**합니다.
+4. **Anastasiy's Extension Manager**를 열고 왼쪽 목록에서 **Adobe Illustrator**를 선택한 뒤, 내려받은 `.zxp` 파일을 창 안으로 끌어다 놓습니다.
+5. 설치가 완료되면 일러스트레이터를 실행하고 문서를 하나 연 뒤, 상단 메뉴에서 **창(Window) → 확장 기능(Extensions) → 콘텐츠 치환**을 엽니다.
 
-## Packaging & Installation
+> **메뉴가 보이지 않거나 회색이어서 눌러지지 않나요?**
+> **Creative Cloud 앱**과 **어도비 일러스트레이터**를 **둘 다 완전히 종료**한 뒤 다시 실행해 주세요.
 
-### End-User (`.zxp` via Anastasiy's Extension Manager)
-1. Build and sign a `.zxp` package:
-   ```bash
-   npm run package      # Korean (default)
-   npm run package:en   # English
-   ```
-2. Drag `release/content-substitution.zxp` into [Anastasiy's Extension Manager](https://install.anastasiy.com/).
-3. Restart Adobe Illustrator and open **Window → Extensions → Content Substitution** (or **콘텐츠 치환**).
+---
 
-### Local / Developer Install
-- **macOS**: `./scripts/install-mac.sh`
-- **Windows**: `.\scripts\install-win.ps1`
-- Restart Adobe Illustrator and open **Window → Extensions → Content Substitution**.
+## 사용 방법
 
-## Versioning & Releases
+### 1단계: 일러스트레이터에서 템플릿 대지 준비하기
+1. 기준이 될 대지(Artboard) 하나에 디자인을 완성합니다.
+2. **레이어(Layers)** 패널에서 내용이 바뀔 오브젝트의 이름을 `<{이름}>` 형식으로 바꿉니다. *(오브젝트 이름을 더블클릭하면 바꿀 수 있습니다.)*
+   - **글자가 바뀔 텍스트 상자**: 예시: `<{name}>`, `<{role}>`
+   - **QR 코드가 들어갈 자리**: 원하는 크기와 위치에 사각형을 하나 그려 두고 이름을 `<{qr_code}>` 같은 것으로 정합니다.
+3. 텍스트의 글꼴·크기·색상·정렬은 기존 디자인이 그대로 유지됩니다. QR 코드는 그려 둔 사각형 안에 비율을 유지한 채 가운데로 맞춰져 **편집 가능한 벡터**로 들어갑니다.
 
-Bump versions with `npm version`:
+### 2단계: 엑셀(`.xlsx`) 파일 준비하기
+엑셀 시트는 아래 행 규칙에 맞춰 작성합니다.
 
-```bash
-npm version patch   # 1.0.0 -> 1.0.1
-npm version minor   # 1.0.0 -> 1.1.0
-npm version major   # 1.0.0 -> 2.0.0
-```
+| 행 위치 | 역할 |
+| :--- | :--- |
+| **1~5행** | 설명이 들어 있는 공간입니다. 에이전트를 위한 지침도 있으니 되도록 수정하지 말아주세요. |
+| **6행** | 일러스트레이터 레이어에 적은 이름과 똑같은 항목 이름 *(예: `name`, `role`, `qr_code`)* |
+| **7행** | 직접 값을 적을 열은 `@data` *(또는 빈칸)*, 자동으로 계산할 열은 식을 적습니다. |
+| **8행부터** | 실제 데이터 입력 *(예: 사람 이름, 직함 등)* |
 
-This automatically syncs `CSXS/manifest.xml` (`ExtensionBundleVersion` and `<Extension Version>`), commits both files, and creates the `vX.Y.Z` git tag. Then run `npm run package` to build `release/content-substitution-vX.Y.Z-ko.zxp`.
+- **대지 이름 자동 지정**: 6행에 `__id` 열을 만들면 각 대지의 이름이 그 값으로 자동 설정됩니다.
+- **QR 코드 만들기**: 7행에 `qr(링크열이름)`처럼 적으면 해당 링크의 QR 코드가 자동으로 만들어집니다.
+- 자세한 예시는 [sample.xlsx](examples/sample.xlsx) 파일을 열어 보시면 바로 확인하실 수 있습니다.
+
+### 3단계: 플러그인에서 불러오고 실행하기
+1. 일러스트레이터에서 **창 → 확장 기능 → 콘텐츠 치환** 패널을 엽니다.
+2. 상단 정보의 **감지됨** 줄에 `<{name}>`, `<{qr_code}>` 등이 잘 잡히는지 확인합니다. 잡히지 않거나, 템플릿을 수정한 후에는, **새로고침**을 눌러 주세요.
+3. **소스** 줄의 **선택** 버튼을 눌러 준비한 `.xlsx` 파일을 고릅니다.
+4. *(필요할 때만)* **대지 배열**을 펼쳐 가로/세로 격자, 열 수, 대지 간격, 원본 대지 유지 여부를 정합니다.
+5. *(필요할 때만)* **미리보기**를 펼쳐 바뀔 텍스트와 QR 코드 이미지를 미리 확인합니다.
+6. **치환** 버튼을 누르면 진행 막대와 함께 대지가 자동으로 생성됩니다.
+
+---
+
+## 추가 문서 (English)
+
+- [Installation Guide](docs/INSTALLATION.md)
+- [Usage Guide](docs/USAGE.md)
+- [Development Guide](docs/DEVELOPMENT.md)

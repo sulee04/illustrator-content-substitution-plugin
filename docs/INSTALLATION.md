@@ -7,7 +7,7 @@ No Node.js, npm, or developer tools are required to install or run this plugin.
 ## Option 1: End-User Installation (`.zxp` — Recommended)
 
 ### 1. Download the plugin
-Go to the [GitHub Releases](https://github.com/sulee04/illustrator-content-substitution-plugin/releases) page and download the `.zxp` file for your language:
+Go to the [latest GitHub Release](https://github.com/sulee04/illustrator-content-substitution-plugin/releases/latest) page and download the `.zxp` file for your language:
 - **Korean**: `content-substitution-vX.Y.Z-ko.zxp`
 - **English**: `content-substitution-vX.Y.Z-en.zxp`
 
